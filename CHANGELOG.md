@@ -12,6 +12,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
+## [Unreleased]
+
+### Added
+
+- Added `$allow_traversal` parameter to the `path` method. `..` segments are removed unless it is `true`.
+- Added `boolean`, `integer` and `double` aliases to the `cast` method.
+- Added PHPUnit tests, PHPStan (level 9) and a GitHub Actions workflow.
+- Added `ext-filter` and `ext-json` requirements.
+- Tested up to PHP v8.5.
+
+### Changed
+
+- Updated minimum required PHP version to `^8.4`.
+- The `path` method now only trims leading and trailing whitespace, instead of removing all whitespace.
+- The `cast` method now casts arrays and objects to string as JSON, and objects to int or float, without warnings.
+- The `Sanitize` class is now `final`.
+- Updated README to clarify that this package sanitizes and does not validate.
+
+### Fixed
+
+- Fixed `escape` method returning an empty string for invalid code unit sequences.
+- Fixed `path` method not collapsing three or more consecutive slashes.
+- Fixed `path` method leaving a leading slash when the path began with a backslash.
+
+### Security
+
+- The `path` method now removes `..` segments and null bytes by default.
+
 ## 2.1.2- 2025.06.17
 
 ### Fixed
