@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added `bool`, `int`, `float`, `filename`, `header` and `chars` methods.
+- Added `CHARS_*` constants for the `chars` method.
 - Added `$allow_traversal` parameter to the `path` method. `..` segments are removed unless it is `true`.
 - Added `boolean`, `integer` and `double` aliases to the `cast` method.
 - Added PHPUnit tests, PHPStan (level 9) and a GitHub Actions workflow.

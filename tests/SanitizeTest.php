@@ -93,6 +93,60 @@ final class SanitizeTest extends TestCase
     }
 
     /*
+     * bool / int / float
+     */
+
+    public function testBoolRecognizesFormValues(): void
+    {
+        foreach (['1', 'true', 'on', 'yes', ' YES ', 'True'] as $value) {
+            $this->assertTrue(Sanitize::bool($value), $value);
+        }
+
+        foreach (['0', 'false', 'off', 'no', '', 'maybe'] as $value) {
+            $this->assertFalse(Sanitize::bool($value), $value);
+        }
+    }
+
+    public function testBoolOtherTypes(): void
+    {
+        $this->assertTrue(Sanitize::bool(true));
+        $this->assertTrue(Sanitize::bool(2));
+        $this->assertFalse(Sanitize::bool(0.0));
+        $this->assertFalse(Sanitize::bool(null));
+        $this->assertFalse(Sanitize::bool(['yes']));
+        $this->assertFalse(Sanitize::bool(new stdClass()));
+
+        $stringable = new class implements Stringable {
+            public function __toString(): string
+            {
+                return 'on';
+            }
+        };
+
+        $this->assertTrue(Sanitize::bool($stringable));
+    }
+
+    public function testInt(): void
+    {
+        $this->assertSame(1234, Sanitize::int('$1,234.56'));
+        $this->assertSame(-5, Sanitize::int('-$5.99'));
+        $this->assertSame(42, Sanitize::int(' 42 items'));
+        $this->assertSame(0, Sanitize::int('.5'));
+        $this->assertSame(0, Sanitize::int('abc'));
+        $this->assertSame(0, Sanitize::int(''));
+        $this->assertSame(PHP_INT_MAX, Sanitize::int('99999999999999999999'));
+    }
+
+    public function testFloat(): void
+    {
+        $this->assertSame(1234.56, Sanitize::float('$1,234.56'));
+        $this->assertSame(-0.5, Sanitize::float('-0.5kg'));
+        $this->assertSame(1.2, Sanitize::float('1.2.3'));
+        $this->assertSame(0.0, Sanitize::float('abc'));
+        $this->assertSame(0.0, Sanitize::float(''));
+    }
+
+    /*
      * email / url
      */
 
@@ -145,6 +199,60 @@ final class SanitizeTest extends TestCase
     {
         $this->assertSame('/', Sanitize::path(''));
         $this->assertSame('', Sanitize::path('', false));
+    }
+
+    /*
+     * filename / header / chars
+     */
+
+    public function testFilenameRemovesInvalidCharacters(): void
+    {
+        $this->assertSame('myfile.txt', Sanitize::filename('my:file?.txt'));
+        $this->assertSame('abc.pdf', Sanitize::filename("a\0b\nc.pdf"));
+        $this->assertSame('etcpasswd', Sanitize::filename('/etc/passwd'));
+        $this->assertSame('ab', Sanitize::filename('a\\b'));
+        $this->assertSame('a b.txt', Sanitize::filename('a b.txt'));
+        $this->assertSame('résumé.pdf', Sanitize::filename('résumé.pdf'));
+    }
+
+    public function testFilenameTrimsSpacesAndDots(): void
+    {
+        $this->assertSame('htaccess', Sanitize::filename('../.htaccess'));
+        $this->assertSame('file.txt', Sanitize::filename(' . file.txt. '));
+        $this->assertSame('', Sanitize::filename('..'));
+        $this->assertSame('', Sanitize::filename(''));
+    }
+
+    public function testHeaderRemovesLineBreaksAndNullBytes(): void
+    {
+        $this->assertSame('xSet-Cookie: a=b', Sanitize::header("x\r\nSet-Cookie: a=b\0"));
+        $this->assertSame('text/html; charset=UTF-8', Sanitize::header('text/html; charset=UTF-8'));
+    }
+
+    public function testCharsDefaultsToAlphanumeric(): void
+    {
+        $this->assertSame('abc123', Sanitize::chars('a b-c_1!2é3'));
+    }
+
+    public function testCharsPresets(): void
+    {
+        $this->assertSame('abc', Sanitize::chars('a1b2c3', Sanitize::CHARS_ALPHA));
+        $this->assertSame('123', Sanitize::chars('a1b2c3', Sanitize::CHARS_DIGITS));
+        $this->assertSame('deadBEEF', Sanitize::chars('dead BEEF zz', Sanitize::CHARS_HEX));
+        $this->assertSame('ab-c_1', Sanitize::chars('ab-c_1é!', Sanitize::CHARS_ALPHANUMERIC . '-_'));
+    }
+
+    public function testCharsTreatsAllowedAsLiteralCharacters(): void
+    {
+        $this->assertSame(']^\\-/', Sanitize::chars('a]b^c\\d-e/f', ']^\\-/'));
+        $this->assertSame('.', Sanitize::chars('a.b', '.'));
+        $this->assertSame('', Sanitize::chars('abc', ''));
+    }
+
+    public function testCharsMultibyte(): void
+    {
+        $this->assertSame('café', Sanitize::chars('café!', 'acéf'));
+        $this->assertSame("ca\xC3f", Sanitize::chars("ca\xC3fx", 'acéf'));
     }
 
     /*
