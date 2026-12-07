@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
-## [3.0.0] - Unreleased
+## [3.0.0] - 2026.12.07
 
 ### Added
 
@@ -40,19 +40,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The `path` method now removes `..` segments and null bytes by default.
 
-## 2.1.2- 2025.06.17
+## [2.1.2] - 2025.06.17
 
 ### Fixed
 
 - Fixed bug where non-string values were passed to `htmlspecialchars` in `_escapeRecursive` method.
 
-## 2.1.1- 2024.12.23
+## [2.1.1] - 2024.12.23
 
 ### Added
 
 - Tested up to PHP v8.4.
 
-## 2.1.0 - 2024.10.31
+## [2.1.0] - 2024.10.31
 
 ### Added
 
@@ -63,7 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated GitHub issue templates.
 - Fixed depreciation notice using `array_walk_recursive` in `escape` method.
 
-## 2.0.0 - 2023.01.26
+## [2.0.0] - 2023.01.26
 
 ### Added
 
