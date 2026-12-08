@@ -12,6 +12,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
+## [2.2.0] - 2026.12.08
+
+### Added
+
+- Added `bool`, `int`, `float`, `filename`, `header` and `chars` methods.
+- Added `CHARS_*` constants for the `chars` method.
+- Added `$allow_traversal` parameter to the `path` method. `..` segments are removed when it is `false`.
+- Added PHPUnit tests, PHPStan (level 9) and a GitHub Actions workflow.
+- Added `ext-filter` requirement.
+- Tested up to PHP v8.5.
+
+### Changed
+
+- Updated README to clarify that this package sanitizes and does not validate.
+
+### Fixed
+
+- Fixed `escape` method returning an empty string for invalid code unit sequences.
+- Fixed `path` method not collapsing three or more consecutive slashes.
+- Fixed `path` method leaving a leading slash when the path began with a backslash.
+
+### Security
+
+- The `path` method now removes null bytes.
+
 ## 2.1.2- 2025.06.17
 
 ### Fixed
