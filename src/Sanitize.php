@@ -1,7 +1,14 @@
 <?php /** @noinspection PhpUnused */
 
+declare(strict_types=1);
+
 namespace Bayfront\Sanitize;
 
+use Stringable;
+
+/**
+ * Sanitize, filter and cast data.
+ */
 class Sanitize
 {
 
@@ -16,9 +23,26 @@ class Sanitize
     public const CAST_OBJECT = 'object';
     public const CAST_STRING = 'string';
 
+    /*
+     * Character set constants for the chars method
+     */
+
+    public const CHARS_ALPHA = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    public const CHARS_ALPHANUMERIC = self::CHARS_ALPHA . self::CHARS_DIGITS;
+    public const CHARS_DIGITS = '0123456789';
+    public const CHARS_HEX = '0123456789abcdefABCDEF';
+
     /**
      * Ensures a given variable will be returned as a specific type.
-     * Defaults to "string"
+     * Defaults to "string".
+     *
+     * This uses PHP's native type casting. For user input such as form or query string
+     * values, use the bool, int or float methods instead:
+     *
+     * - bool recognizes values such as "false", "off" and "no" as false. cast returns
+     *   true for any non-empty string other than "0".
+     * - int and float remove characters such as currency symbols and thousands separators.
+     *   cast returns 0 for "$1,234.56".
      *
      * @param mixed $var
      * @param string $type (Any CAST_* constant)
@@ -28,69 +52,199 @@ class Sanitize
     {
 
         return match ($type) {
-            'array' => (array)$var,
-            'bool' => (bool)$var,
-            'float' => (float)$var,
-            'int' => (int)$var,
-            'object' => (object)$var,
-            default => (string)$var,
+            self::CAST_ARRAY => (array)$var,
+            self::CAST_BOOL => (bool)$var,
+            self::CAST_FLOAT => (float)$var, // @phpstan-ignore cast.double (Native cast is intended)
+            self::CAST_INT => (int)$var, // @phpstan-ignore cast.int (Native cast is intended)
+            self::CAST_OBJECT => (object)$var,
+            default => (string)$var, // @phpstan-ignore cast.string (Native cast is intended)
         };
 
     }
 
     /**
+     * Converts a value to a boolean, recognizing common form values.
+     *
+     * Strings (and Stringable objects) are trimmed and compared case-insensitively:
+     * "1", "true", "on" and "yes" return true. Any other string, including
+     * "0", "false", "off", "no" and an empty string, returns false.
+     *
+     * Booleans are returned unchanged, and other scalars and null are cast to bool.
+     * Arrays, objects and resources return false.
+     *
+     * @param mixed $value
+     * @return bool
+     */
+    public static function bool(mixed $value): bool
+    {
+
+        if (is_string($value) || $value instanceof Stringable) {
+            return filter_var((string)$value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? false;
+        }
+
+        if (is_scalar($value) || $value === null) {
+            return (bool)$value;
+        }
+
+        return false;
+
+    }
+
+    /**
+     * Filters string for a valid integer.
+     *
+     * Everything after the first "." is removed, then every character other than
+     * digits, "+" and "-" is removed, and the result is cast to int.
+     * For example, "$1,234.56" returns 1234.
+     *
+     * This assumes "." is the decimal separator. Strings without a valid integer return 0.
+     *
+     * @param string $value
+     * @return int
+     */
+    public static function int(string $value): int
+    {
+        return (int)filter_var(explode('.', $value, 2)[0], FILTER_SANITIZE_NUMBER_INT);
+    }
+
+    /**
+     * Filters string for a valid float.
+     *
+     * Every character other than digits, "+", "-" and "." is removed, and the result
+     * is cast to float. For example, "$1,234.56" returns 1234.56.
+     *
+     * This assumes "." is the decimal separator. Scientific notation is not supported.
+     * Strings without a valid number return 0.0.
+     *
+     * @param string $value
+     * @return float
+     */
+    public static function float(string $value): float
+    {
+        return (float)filter_var($value, FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
+    }
+
+    /**
      * Filters string for valid email characters.
+     *
+     * This only removes invalid characters. It does not validate the email address.
      *
      * @param string $email
      * @return string
      */
     public static function email(string $email): string
     {
-        return filter_var($email, FILTER_SANITIZE_EMAIL);
+        return (string)filter_var($email, FILTER_SANITIZE_EMAIL);
     }
 
     /**
      * Filters string for valid URL characters.
+     *
+     * This only removes invalid characters. It does not validate the URL or its scheme,
+     * so values such as "javascript:alert(1)" are returned unchanged.
      *
      * @param string $url
      * @return string
      */
     public static function url(string $url): string
     {
-        return filter_var($url, FILTER_SANITIZE_URL);
+        return (string)filter_var($url, FILTER_SANITIZE_URL);
     }
 
     /**
      * Filters string for valid path syntax, with optional trailing slash.
      *
+     * Removes all whitespace and null bytes, converts backslashes and repeated slashes
+     * to one single forward slash, and removes leading and trailing slashes.
+     *
+     * By default, ".." segments are kept. Set $allow_traversal to false to remove them,
+     * so the path cannot traverse to a parent directory.
+     *
      * @param string $path
      * @param bool $trailing (Require trailing slash)
+     * @param bool $allow_traversal (Keep ".." segments)
      * @return string
      */
-    public static function path(string $path, bool $trailing = true): string
+    public static function path(string $path, bool $trailing = true, bool $allow_traversal = true): string
     {
 
-        // Remove whitespace, spaces, leading and trailing slashes
+        // Remove whitespace and null bytes, then convert backslashes and repeated slashes
+        // to one single forward slash, then remove leading and trailing slashes
 
-        $path = preg_replace('/\s+/', '', $path);
+        $path = trim((string)preg_replace(['/[\s\x00]+/', '#[/\\\\]{2,}|\\\\#'], ['', '/'], $path), '/');
 
-        $path = trim($path, '/');
+        // Remove ".." segments
 
-        // Convert all invalid slashes to one single forward slash
-
-        $replacements = [
-            '//' => '/',
-            '\\' => '/',
-            '\\\\' => '/'
-        ];
-
-        $path = strtr($path, $replacements);
-
-        if (true === $trailing) {
-            return $path . '/';
+        if (!$allow_traversal) {
+            $path = implode('/', array_filter(explode('/', $path), static fn(string $segment): bool => $segment !== '..'));
         }
 
-        return $path;
+        return $trailing ? $path . '/' : $path;
+
+    }
+
+    /**
+     * Filters string for a valid file name.
+     *
+     * Removes control characters (including null bytes), slashes, backslashes and the
+     * characters < > : " | ? *, then removes leading and trailing spaces and dots.
+     * For example, "../.htaccess" returns "htaccess".
+     *
+     * Reserved Windows file names (such as "CON" or "NUL") and length are not checked.
+     * An empty string is returned if no valid characters remain.
+     *
+     * @param string $filename
+     * @return string
+     */
+    public static function filename(string $filename): string
+    {
+
+        $filename = (string)preg_replace('/[\x00-\x1F\x7F\/\\\\<>:"|?*]/', '', $filename);
+
+        return trim($filename, ' .');
+
+    }
+
+    /**
+     * Filters string for use in a header value.
+     *
+     * Removes carriage returns, line feeds and null bytes, so the value cannot add
+     * extra lines to an HTTP or email header.
+     *
+     * @param string $value
+     * @return string
+     */
+    public static function header(string $value): string
+    {
+        return str_replace(["\r", "\n", "\0"], '', $value);
+    }
+
+    /**
+     * Filters string to keep only the allowed characters.
+     *
+     * $allowed is a list of characters, not a pattern: every character in it is kept,
+     * and all others are removed. Any CHARS_* constant can be used, and combined with
+     * other characters, such as Sanitize::CHARS_ALPHANUMERIC . '-_'.
+     *
+     * Multibyte UTF-8 characters are supported. If $string or $allowed is not valid UTF-8,
+     * it is filtered byte by byte.
+     *
+     * @param string $string
+     * @param string $allowed (Characters to keep)
+     * @return string
+     */
+    public static function chars(string $string, string $allowed = self::CHARS_ALPHANUMERIC): string
+    {
+
+        if ($allowed === '') {
+            return '';
+        }
+
+        // Use UTF-8 mode only when both strings are valid UTF-8, else filter byte by byte
+
+        $modifier = preg_match('//u', $string . $allowed) === 1 ? 'u' : '';
+
+        return (string)preg_replace('/[^' . preg_quote($allowed, '/') . ']/' . $modifier, '', $string);
 
     }
 
@@ -101,52 +255,60 @@ class Sanitize
      * @param string $encoding
      * @return string
      */
-    private static function _escapeString(string $string, string $encoding): string
+    private static function escapeString(string $string, string $encoding): string
     {
-        return htmlspecialchars($string, ENT_QUOTES, $encoding);
+        return htmlspecialchars($string, ENT_QUOTES | ENT_SUBSTITUTE, $encoding);
     }
 
     /**
-     * Escape recursively.
+     * Encoding used by escapeRecursive.
      *
-     * @param $value
-     * @return void (recursive)
+     * A static method callback is faster than a closure in array_walk_recursive.
+     *
+     * @var string
      */
-    private static function _escapeRecursive(&$value): void
-    { // & to pass by reference
-        if (is_string($value)) {
-            $value = htmlspecialchars($value, ENT_QUOTES, self::$encoding);
+    private static string $encoding = 'UTF-8';
+
+    /**
+     * Escape array value (array_walk_recursive callback).
+     *
+     * @param mixed $item
+     * @return void
+     */
+    private static function escapeRecursive(mixed &$item): void
+    {
+        if (is_string($item)) {
+            $item = htmlspecialchars($item, ENT_QUOTES | ENT_SUBSTITUTE, self::$encoding);
         }
     }
-
-    // Encoding method used when escaping recursively
-
-    private static mixed $encoding;
 
     /**
      * Escape strings and arrays. Other data types return their original value.
      *
+     * Arrays are escaped recursively, and only their string values are changed.
+     * Invalid code unit sequences for the given encoding are replaced with the
+     * Unicode replacement character (U+FFFD) instead of returning an empty string.
+     *
      * @param mixed $value
-     * @param string $encoding
+     * @param string $encoding (Any encoding supported by htmlspecialchars)
      * @return mixed
      */
     public static function escape(mixed $value, string $encoding = 'UTF-8'): mixed
     {
+
         if (is_string($value)) {
+            return self::escapeString($value, $encoding);
+        }
 
-            return self::_escapeString($value, $encoding);
-
-        } else if (is_array($value)) {
+        if (is_array($value)) {
 
             self::$encoding = $encoding;
 
-            array_walk_recursive($value, [self::class, '_escapeRecursive']);
-
-            return $value;
+            array_walk_recursive($value, [self::class, 'escapeRecursive']);
 
         }
 
-        return $value; // Do nothing, return original
+        return $value;
 
     }
 
